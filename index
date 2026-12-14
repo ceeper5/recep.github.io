@@ -1,0 +1,1882 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Akıllı Dosya Dönüştürücü & QR Kod Oluşturucu</title>
+    <link rel="icon" type="image/png" href="fenerbahce.png">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- İstemci Taraflı (Client-Side) Dönüştürme Kütüphaneleri -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+    <script src="https://unpkg.com/qr-code-styling@1.6.0-rc.1/lib/qr-code-styling.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: transparent;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .drop-zone-active {
+            border-color: #002D72 !important;
+            background-color: #eff6ff !important;
+            transform: scale(1.01);
+        }
+        .checkerboard-bg {
+            background-color: #f8fafc;
+            background-image: linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+                              linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+                              linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+                              linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+            background-size: 16px 16px;
+            background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+        }
+        #qr-canvas-container canvas,
+        #qr-canvas-container svg {
+            max-width: 100%;
+            height: auto !important;
+            border-radius: 0.75rem;
+            display: block;
+            margin: 0 auto;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-blue-100 selection:text-blue-900 p-2 sm:p-4 space-y-6">
+
+    <!-- ===================================================================== -->
+    <!-- BÖLÜM 1 (ÜST KART): AKILLI DOSYA & GÖRSEL DÖNÜŞTÜRÜCÜ                 -->
+    <!-- ===================================================================== -->
+    <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-lg border border-slate-200/80 overflow-hidden transition-all duration-300">
+        
+        <header class="bg-[#002D72] px-5 py-4 sm:px-6 sm:py-5 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
+                    <i data-lucide="arrow-left-right" class="w-5 h-5 text-[#FFED00]"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">Akıllı Dosya & Görsel Dönüştürücü</h1>
+                    <p class="text-xs text-blue-100/80">Belgeler (PDF, DOCX, XLSX, PPTX, TXT) & Görseller (JPG, PNG, WEBP, SVG...)</p>
+                </div>
+            </div>
+            <div class="inline-flex items-center gap-1.5 bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-medium px-3 py-1.5 rounded-full self-start sm:self-auto">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-300"></i>
+                <span>%100 Tarayıcı İçi (Güvenli)</span>
+            </div>
+        </header>
+
+        <!-- Bildirim / Uyarı Kutusu -->
+        <div id="toast-box" class="hidden mx-5 mt-4 p-3.5 rounded-xl border text-sm flex items-start gap-2.5 transition-all">
+            <i id="toast-icon" data-lucide="info" class="w-5 h-5 shrink-0 mt-0.5"></i>
+            <div class="flex-1">
+                <p id="toast-title" class="font-semibold"></p>
+                <p id="toast-message" class="text-xs opacity-90 mt-0.5"></p>
+            </div>
+            <button type="button" onclick="hideToast()" class="p-1 hover:bg-black/5 rounded-lg transition-colors">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- Ana İçerik Alanı -->
+        <main class="p-5 sm:p-6 space-y-5">
+
+            <!-- 1. Adım: Dosya Yükleme Alanı -->
+            <div id="drop-zone" class="relative group border-2 border-dashed border-slate-300 hover:border-[#002D72] bg-slate-50/60 hover:bg-blue-50/40 rounded-2xl p-6 sm:p-8 text-center cursor-pointer transition-all duration-200">
+                <input type="file" id="file-input" class="hidden" multiple accept=".pdf,.docx,.xlsx,.xls,.csv,.pptx,.txt,.jpg,.jpeg,.png,.webp,.gif,.bmp,.svg" />
+                
+                <div class="flex flex-col items-center justify-center space-y-3">
+                    <div class="w-14 h-14 rounded-2xl bg-blue-100 text-[#002D72] flex items-center justify-center group-hover:scale-105 transition-transform duration-200 shadow-sm">
+                        <i data-lucide="upload-cloud" class="w-7 h-7"></i>
+                    </div>
+                    <div class="space-y-1">
+                        <p class="text-base font-semibold text-slate-800">
+                            Dosyalarınızı buraya sürükleyin veya <span class="text-[#002D72] underline decoration-blue-300 underline-offset-4">cihazdan seçin</span>
+                        </p>
+                        <p class="text-xs text-slate-500">
+                            Tek bir belge veya birden fazla görsel seçerek tek PDF'te birleştirebilirsiniz
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-center gap-1.5 pt-2 max-w-lg">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-100 text-rose-700 border border-rose-200">PDF</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-100 text-blue-700 border border-blue-200">DOCX</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200">XLSX / CSV</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-700 border border-amber-200">PPTX</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200 text-slate-700 border border-slate-300">TXT</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-100 text-purple-700 border border-purple-200">JPG / PNG</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-pink-100 text-pink-700 border border-pink-200">WEBP / SVG / GIF</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Adım: Çalışma Alanı -->
+            <div id="workspace-card" class="hidden space-y-5">
+                
+                <!-- Seçilen Dosya(lar) Özeti -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <div id="source-badge" class="w-12 h-12 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 shadow-sm">
+                            DOC
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <h3 id="file-name" class="text-sm font-semibold text-slate-900 truncate" title="">ornek_dosya.docx</h3>
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-1">
+                                <span id="file-size" class="flex items-center gap-1">
+                                    <i data-lucide="hard-drive" class="w-3.5 h-3.5"></i> 0 KB
+                                </span>
+                                <span id="file-meta" class="flex items-center gap-1">
+                                    <i data-lucide="layers" class="w-3.5 h-3.5"></i> Analiz ediliyor...
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button id="add-more-images-btn" type="button" class="hidden inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#002D72] bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                            <span>Görsel Ekle</span>
+                        </button>
+                        <button id="reset-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-rose-600 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-colors">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                            <span>Yeni Dosya Dönüştür</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- GÖRSEL ÖNİZLEME VE AYAR PANELİ -->
+                <div id="image-tools-panel" class="hidden space-y-4 bg-slate-50/70 border border-slate-200 rounded-xl p-4">
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                        <div class="md:col-span-5 flex flex-col items-center">
+                            <div class="w-full h-44 rounded-xl border border-slate-200 checkerboard-bg flex items-center justify-center overflow-hidden p-2 relative">
+                                <img id="image-preview-el" src="" alt="Görsel Önizleme" class="max-w-full max-h-full object-contain rounded shadow-sm" />
+                                <span id="image-count-badge" class="hidden absolute top-2 right-2 bg-slate-900/80 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full">
+                                    1 Görsel
+                                </span>
+                            </div>
+                            <div id="multi-image-strip" class="hidden flex items-center gap-1.5 mt-2 w-full overflow-x-auto pb-1"></div>
+                        </div>
+
+                        <div class="md:col-span-7 space-y-3.5">
+                            <div id="quality-control-box" class="bg-white p-3 rounded-xl border border-slate-200/80 space-y-1.5">
+                                <div class="flex items-center justify-between text-xs">
+                                    <label for="quality-slider" class="font-semibold text-slate-700 flex items-center gap-1.5">
+                                        <i data-lucide="sliders" class="w-3.5 h-3.5 text-[#002D72]"></i>
+                                        Sıkıştırma Kalitesi (JPG / WEBP)
+                                    </label>
+                                    <span id="quality-value" class="font-bold text-[#002D72] bg-blue-50 px-2 py-0.5 rounded">%90</span>
+                                </div>
+                                <input id="quality-slider" type="range" min="10" max="100" value="90" class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#002D72]" />
+                                <div class="flex justify-between text-[10px] text-slate-400">
+                                    <span>%10 (Küçük Dosya)</span>
+                                    <span>%100 (En Yüksek Kalite)</span>
+                                </div>
+                            </div>
+
+                            <div class="bg-white p-3 rounded-xl border border-slate-200/80 space-y-2.5">
+                                <div class="flex items-center justify-between">
+                                    <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                                        <input id="resize-toggle" type="checkbox" class="rounded border-slate-300 text-[#002D72] focus:ring-[#002D72]" />
+                                        <span>Yeniden Boyutlandır (px)</span>
+                                    </label>
+                                    <button id="aspect-lock-btn" type="button" title="En-Boy Oranını Kilitle/Aç" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded bg-blue-50 text-[#002D72] border border-blue-200">
+                                        <i id="aspect-lock-icon" data-lucide="lock" class="w-3 h-3"></i>
+                                        <span id="aspect-lock-text">Oran Kilitli</span>
+                                    </button>
+                                </div>
+                                <div id="resize-inputs-wrapper" class="grid grid-cols-2 gap-2.5 opacity-50 pointer-events-none transition-opacity">
+                                    <div>
+                                        <label class="block text-[10px] text-slate-500 mb-0.5">Genişlik (px)</label>
+                                        <input id="resize-width" type="number" min="1" max="10000" placeholder="Genişlik" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-[#002D72]" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-slate-500 mb-0.5">Yükseklik (px)</label>
+                                        <input id="resize-height" type="number" min="1" max="10000" placeholder="Yükseklik" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-[#002D72]" />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BELGE İÇERİK ÖNİZLEME AKORDEONU -->
+                <div id="doc-preview-accordion" class="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                    <button id="toggle-preview-btn" type="button" class="w-full px-4 py-2.5 bg-slate-50/80 hover:bg-slate-100/80 flex items-center justify-between text-xs font-semibold text-slate-700 transition-colors">
+                        <span class="flex items-center gap-2">
+                            <i data-lucide="eye" class="w-4 h-4 text-[#002D72]"></i>
+                            Çıkarılan Belge İçeriği Önizlemesi
+                        </span>
+                        <i id="preview-chevron" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform duration-200"></i>
+                    </button>
+                    <div id="preview-container" class="hidden p-3.5 max-h-40 overflow-y-auto bg-slate-900 text-slate-200 font-mono text-xs leading-relaxed whitespace-pre-wrap">
+                        İçerik yükleniyor...
+                    </div>
+                </div>
+
+                <!-- Dinamik Hedef Format Seçimi -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                            Dönüştürülecek Hedef Formatı Seçin
+                        </label>
+                        <span id="target-hint" class="text-[11px] text-[#002D72] font-medium"></span>
+                    </div>
+                    <div id="target-options" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5"></div>
+                </div>
+
+                <!-- İndirilecek Dosya Adı Özelleştirme Alanı -->
+                <div class="bg-slate-50/80 border border-slate-200/90 rounded-xl p-3.5 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label for="custom-filename-input" class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                            <i data-lucide="edit-3" class="w-3.5 h-3.5 text-[#002D72]"></i>
+                            İndirilecek Dosya Adı
+                        </label>
+                        <span class="text-[10px] text-slate-400">Uzantı otomatik eklenir</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input id="custom-filename-input" type="text" placeholder="Dosya adını buraya yazın..." class="flex-1 px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 focus:border-[#002D72] focus:ring-2 focus:ring-[#002D72]/15 rounded-lg outline-none transition-all" />
+                        <span id="output-ext-preview" class="px-2.5 py-2 text-xs font-mono font-bold text-slate-500 bg-slate-200/70 rounded-lg border border-slate-200 select-none">
+                            .---
+                        </span>
+                    </div>
+                </div>
+
+                <!-- İlerleme Çubuğu -->
+                <div id="progress-wrapper" class="hidden space-y-2 bg-blue-50/70 border border-blue-100 p-4 rounded-xl">
+                    <div class="flex items-center justify-between text-xs font-semibold text-[#002D72]">
+                        <span id="progress-status" class="flex items-center gap-2">Dönüştürülüyor...</span>
+                        <span id="progress-percent">0%</span>
+                    </div>
+                    <div class="w-full bg-blue-200/70 rounded-full h-2 overflow-hidden">
+                        <div id="progress-bar" class="bg-[#002D72] h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Dönüştür ve İndir Butonu -->
+                <div class="pt-1">
+                    <button id="convert-btn" type="button" disabled class="w-full py-3.5 px-6 rounded-xl font-semibold text-sm text-white bg-[#002D72] hover:bg-blue-900 disabled:bg-slate-300 disabled:cursor-not-allowed shadow-md shadow-blue-900/20 disabled:shadow-none flex items-center justify-center gap-2 transition-all">
+                        <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        <span id="convert-btn-text">Hedef Format Seçin</span>
+                    </button>
+                </div>
+
+            </div>
+        </main>
+
+        <footer class="bg-slate-50 border-t border-slate-200/70 px-5 py-3 text-[11px] text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <span>Dosyalarınız hiçbir sunucuya yüklenmez; tüm işlemler cihazınızda gerçekleşir.</span>
+            <span class="font-medium text-slate-600">Belge & Görsel Dönüştürücü</span>
+        </footer>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- BÖLÜM 2 (ALT KART): QR KOD OLUŞTURUCU (#002D72 / #FFED00 VARSAYILAN)  -->
+    <!-- ===================================================================== -->
+    <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-lg border border-slate-200/80 overflow-hidden transition-all duration-300">
+        
+        <header class="bg-[#002D72] px-5 py-4 sm:px-6 sm:py-5 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-[#FFED00]/15 border border-[#FFED00]/40 flex items-center justify-center shrink-0">
+                    <i data-lucide="qr-code" class="w-5 h-5 text-[#FFED00]"></i>
+                </div>
+                <div>
+                    <h2 class="text-lg sm:text-xl font-bold tracking-tight text-white">QR Kod Oluşturucu</h2>
+                    <p class="text-xs text-blue-100/80">URL veya metin girin; anında Sarı &amp; Lacivert özel QR kodunuzu oluşturun</p>
+                </div>
+            </div>
+            <div class="inline-flex items-center gap-1.5 bg-[#FFED00]/20 border border-[#FFED00]/40 text-[#FFED00] text-xs font-semibold px-3 py-1.5 rounded-full self-start sm:self-auto">
+                <span class="w-2 h-2 rounded-full bg-[#FFED00] animate-pulse"></span>
+                <span>Canlı Önizleme</span>
+            </div>
+        </header>
+
+        <div class="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <div class="lg:col-span-7 space-y-4">
+                
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label for="qr-input-text" class="text-xs font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                            <i data-lucide="link" class="w-3.5 h-3.5 text-[#002D72]"></i>
+                            URL Bağlantısı veya Metin
+                        </label>
+                        <button type="button" id="qr-clear-text-btn" class="text-[11px] font-medium text-slate-400 hover:text-rose-600 transition-colors">
+                            Temizle
+                        </button>
+                    </div>
+                    <div class="relative">
+                        <input id="qr-input-text" type="text" value="" placeholder="https://..." class="w-full pl-3.5 pr-10 py-2.5 text-sm bg-slate-50 border border-slate-300 focus:border-[#002D72] focus:bg-white focus:ring-2 focus:ring-[#002D72]/15 rounded-xl outline-none transition-all font-medium text-slate-800" />
+                        <i data-lucide="sparkles" class="w-4 h-4 text-amber-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    </div>
+                </div>
+
+                <!-- Hazır Renk Temaları -->
+                <div class="space-y-2 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80">
+                    <div class="flex items-center justify-between flex-wrap gap-1">
+                        <span class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                            <i data-lucide="palette" class="w-3.5 h-3.5 text-[#002D72]"></i>
+                            Hazır Renk Temaları
+                        </span>
+                        <span id="qr-active-theme-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#FFED00] text-[#002D72] border border-[#002D72]/20">
+                            Sarı &amp; Lacivert (Standart)
+                        </span>
+                    </div>
+
+                    <div id="qr-theme-presets" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                        <button type="button" data-theme="sari-lacivert" data-fg="#002D72" data-bg="#FFED00" data-name="Sarı & Lacivert (Standart)" class="qr-theme-btn flex items-center gap-2 p-2 rounded-xl border-2 border-[#002D72] bg-[#FFED00]/25 ring-2 ring-[#002D72]/15 text-left transition-all">
+                            <span class="w-6 h-6 rounded-lg shrink-0 flex items-center justify-center border border-[#002D72]/30 shadow-xs" style="background-color: #FFED00;">
+                                <span class="w-2.5 h-2.5 rounded-full" style="background-color: #002D72;"></span>
+                            </span>
+                            <span class="text-[11px] font-bold text-[#002D72] leading-tight">Sarı &amp; Lacivert</span>
+                        </button>
+
+                        <button type="button" data-theme="klasik" data-fg="#0F172A" data-bg="#FFFFFF" data-name="Klasik Siyah & Beyaz" class="qr-theme-btn flex items-center gap-2 p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-400 text-left transition-all">
+                            <span class="w-6 h-6 rounded-lg shrink-0 flex items-center justify-center border border-slate-300" style="background-color: #FFFFFF;">
+                                <span class="w-2.5 h-2.5 rounded-full" style="background-color: #0F172A;"></span>
+                            </span>
+                            <span class="text-[11px] font-semibold text-slate-700 leading-tight">Klasik Siyah</span>
+                        </button>
+
+                        <button type="button" data-theme="lacivert-beyaz" data-fg="#002D72" data-bg="#FFFFFF" data-name="Lacivert & Beyaz" class="qr-theme-btn flex items-center gap-2 p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-400 text-left transition-all">
+                            <span class="w-6 h-6 rounded-lg shrink-0 flex items-center justify-center border border-slate-300" style="background-color: #FFFFFF;">
+                                <span class="w-2.5 h-2.5 rounded-full" style="background-color: #002D72;"></span>
+                            </span>
+                            <span class="text-[11px] font-semibold text-slate-700 leading-tight">Lacivert &amp; Beyaz</span>
+                        </button>
+
+                        <button type="button" data-theme="zumrut" data-fg="#065F46" data-bg="#ECFDF5" data-name="Zümrüt & Krem" class="qr-theme-btn flex items-center gap-2 p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-400 text-left transition-all">
+                            <span class="w-6 h-6 rounded-lg shrink-0 flex items-center justify-center border border-emerald-200" style="background-color: #ECFDF5;">
+                                <span class="w-2.5 h-2.5 rounded-full" style="background-color: #065F46;"></span>
+                            </span>
+                            <span class="text-[11px] font-semibold text-slate-700 leading-tight">Zümrüt &amp; Krem</span>
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-slate-200/70 items-center">
+                        <div class="sm:col-span-4 flex items-center justify-between bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+                            <label for="qr-fg-color" class="text-[11px] font-medium text-slate-600">Nokta Rengi</label>
+                            <div class="flex items-center gap-1.5">
+                                <span id="qr-fg-hex" class="text-[10px] font-mono text-slate-500 uppercase">#002D72</span>
+                                <input id="qr-fg-color" type="color" value="#002D72" class="w-6 h-6 rounded cursor-pointer border-0 bg-transparent p-0" />
+                            </div>
+                        </div>
+
+                        <div class="sm:col-span-4 flex items-center justify-between bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+                            <label for="qr-bg-color" class="text-[11px] font-medium text-slate-600">Arka Plan</label>
+                            <div class="flex items-center gap-1.5">
+                                <span id="qr-bg-hex" class="text-[10px] font-mono text-slate-500 uppercase">#FFED00</span>
+                                <input id="qr-bg-color" type="color" value="#FFED00" class="w-6 h-6 rounded cursor-pointer border-0 bg-transparent p-0" />
+                            </div>
+                        </div>
+
+                        <div class="sm:col-span-4">
+                            <button type="button" id="qr-reset-default-btn" class="w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold bg-[#FFED00] hover:bg-yellow-300 text-[#002D72] border border-[#002D72]/25 flex items-center justify-center gap-1 transition-colors shadow-xs">
+                                <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                                <span>Sarı &amp; Lacivert</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Nokta Stili Seçimi -->
+                <div class="space-y-1.5">
+                    <label class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                        <i data-lucide="grid" class="w-3.5 h-3.5 text-[#002D72]"></i>
+                        Nokta Stili
+                    </label>
+                    <div id="qr-dot-styles" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <button type="button" data-dot="dots" class="qr-dot-btn py-2 px-3 rounded-xl border-2 border-[#002D72] bg-blue-50/70 text-[#002D72] text-xs font-bold flex items-center justify-center gap-1.5 transition-all">
+                            <span class="w-2.5 h-2.5 rounded-full bg-current"></span>
+                            <span>Noktalı</span>
+                        </button>
+                        <button type="button" data-dot="rounded" class="qr-dot-btn py-2 px-3 rounded-xl border border-slate-200 bg-white hover:border-slate-400 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all">
+                            <span class="w-2.5 h-2.5 rounded-xs bg-current"></span>
+                            <span>Yuvarlatılmış</span>
+                        </button>
+                        <button type="button" data-dot="square" class="qr-dot-btn py-2 px-3 rounded-xl border border-slate-200 bg-white hover:border-slate-400 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all">
+                            <span class="w-2.5 h-2.5 bg-current"></span>
+                            <span>Kare</span>
+                        </button>
+                        <button type="button" data-dot="classy" class="qr-dot-btn py-2 px-3 rounded-xl border border-slate-200 bg-white hover:border-slate-400 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all">
+                            <span class="w-2.5 h-2.5 rounded-tl-md rounded-br-md bg-current"></span>
+                            <span>Klasik</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Orta Logo Ekleme ve Çözünürlük Seçimi -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
+                    <div class="sm:col-span-7 bg-slate-50/80 p-3 rounded-xl border border-slate-200/80 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                                <i data-lucide="image" class="w-3.5 h-3.5 text-[#002D72]"></i>
+                                Orta Logo (İsteğe Bağlı)
+                            </span>
+                            <button type="button" id="qr-remove-logo-btn" class="hidden text-[11px] font-semibold text-rose-600 hover:text-rose-700 underline">
+                                Logoyu Kaldır
+                            </button>
+                        </div>
+                        <label class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-lg border border-dashed border-slate-300 hover:border-[#002D72] bg-white hover:bg-blue-50/40 cursor-pointer text-xs font-medium text-slate-600 transition-colors">
+                            <i data-lucide="upload" class="w-3.5 h-3.5 text-[#002D72]"></i>
+                            <span id="qr-logo-filename" class="truncate">Logo Görseli Seç (PNG, JPG, SVG)</span>
+                            <input id="qr-logo-input" type="file" accept="image/*" class="hidden" />
+                        </label>
+                    </div>
+
+                    <div class="sm:col-span-5 bg-slate-50/80 p-3 rounded-xl border border-slate-200/80 space-y-2">
+                        <label for="qr-resolution-select" class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                            <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-[#002D72]"></i>
+                            İndirme Çözünürlüğü
+                        </label>
+                        <select id="qr-resolution-select" class="w-full py-2 px-2.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#002D72]">
+                            <option value="512">512 × 512 px (Standart)</option>
+                            <option value="1024" selected>1024 × 1024 px (Yüksek)</option>
+                            <option value="2048">2048 × 2048 px (Baskı)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sağ Sütun -->
+            <div class="lg:col-span-5 flex flex-col items-center justify-between bg-slate-50/90 border border-slate-200/90 rounded-2xl p-4 sm:p-5 space-y-4">
+                
+                <div class="w-full flex items-center justify-between text-[11px]">
+                    <span class="font-semibold text-slate-500">Aktif Renk Kodu:</span>
+                    <span id="qr-color-code-badge" class="font-mono font-bold px-2.5 py-0.5 rounded-full bg-[#FFED00] text-[#002D72] border border-[#002D72]/20 shadow-2xs">
+                        #002D72 / #FFED00
+                    </span>
+                </div>
+
+                <div class="w-full max-w-[260px] aspect-square bg-white rounded-2xl p-3 shadow-md border border-slate-200/80 flex items-center justify-center">
+                    <div id="qr-canvas-container" class="w-full h-full flex items-center justify-center"></div>
+                </div>
+
+                <div class="w-full grid grid-cols-2 gap-2.5 pt-1">
+                    <button type="button" id="qr-download-png" class="py-2.5 px-3 rounded-xl font-bold text-xs text-white bg-[#002D72] hover:bg-blue-900 shadow-sm shadow-blue-900/20 flex items-center justify-center gap-1.5 transition-all">
+                        <i data-lucide="download" class="w-3.5 h-3.5 text-[#FFED00]"></i>
+                        <span>PNG İndir</span>
+                    </button>
+                    <button type="button" id="qr-download-svg" class="py-2.5 px-3 rounded-xl font-bold text-xs text-[#002D72] bg-[#FFED00] hover:bg-yellow-300 border border-[#002D72]/25 shadow-sm flex items-center justify-center gap-1.5 transition-all">
+                        <i data-lucide="file-code" class="w-3.5 h-3.5"></i>
+                        <span>SVG İndir</span>
+                    </button>
+                </div>
+
+                <p class="text-[11px] text-slate-400 text-center leading-tight">
+                    URL veya metin yazdığınızda QR kod otomatik olarak güncellenir.
+                </p>
+            </div>
+        </div>
+
+        <footer class="bg-slate-50 border-t border-slate-200/70 px-5 py-3 text-[11px] text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <span>Yüksek hata düzeltme (Level H) sayesinde logolu ve renkli QR kodlar tüm kameralarda sorunsuz okunur.</span>
+            <span class="font-medium text-slate-600">Sarı &amp; Lacivert QR Stüdyo</span>
+        </footer>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- UYGULAMA MANTIĞI (EVRENSEL PDF-EXCEL MOTORU + QR OLUŞTURUCU)          -->
+    <!-- ===================================================================== -->
+    <script>
+        lucide.createIcons();
+
+        if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+
+        // =====================================================================
+        // BÖLÜM 1: AKILLI DOSYA & GÖRSEL DÖNÜŞTÜRÜCÜ
+        // =====================================================================
+        const IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'];
+        const DOC_EXTS = ['pdf', 'docx', 'xlsx', 'xls', 'csv', 'pptx', 'txt'];
+
+        const state = {
+            mode: null,
+            files: [],
+            sourceExt: '',
+            baseName: '',
+            extractedText: '',
+            rows: [],
+            slides: [],
+            pdfDoc: null,
+            imageItems: [],
+            aspectRatio: 1,
+            aspectLocked: true,
+            selectedTarget: null,
+            isConverting: false
+        };
+
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const workspaceCard = document.getElementById('workspace-card');
+        const sourceBadge = document.getElementById('source-badge');
+        const fileNameEl = document.getElementById('file-name');
+        const fileSizeEl = document.getElementById('file-size');
+        const fileMetaEl = document.getElementById('file-meta');
+        const addMoreImagesBtn = document.getElementById('add-more-images-btn');
+        const resetBtn = document.getElementById('reset-btn');
+
+        const imageToolsPanel = document.getElementById('image-tools-panel');
+        const imagePreviewEl = document.getElementById('image-preview-el');
+        const imageCountBadge = document.getElementById('image-count-badge');
+        const multiImageStrip = document.getElementById('multi-image-strip');
+        const qualityControlBox = document.getElementById('quality-control-box');
+        const qualitySlider = document.getElementById('quality-slider');
+        const qualityValue = document.getElementById('quality-value');
+        const resizeToggle = document.getElementById('resize-toggle');
+        const resizeInputsWrapper = document.getElementById('resize-inputs-wrapper');
+        const resizeWidth = document.getElementById('resize-width');
+        const resizeHeight = document.getElementById('resize-height');
+        const aspectLockBtn = document.getElementById('aspect-lock-btn');
+        const aspectLockIcon = document.getElementById('aspect-lock-icon');
+        const aspectLockText = document.getElementById('aspect-lock-text');
+
+        const docPreviewAccordion = document.getElementById('doc-preview-accordion');
+        const togglePreviewBtn = document.getElementById('toggle-preview-btn');
+        const previewContainer = document.getElementById('preview-container');
+        const previewChevron = document.getElementById('preview-chevron');
+
+        const targetOptionsEl = document.getElementById('target-options');
+        const targetHintEl = document.getElementById('target-hint');
+        const customFilenameInput = document.getElementById('custom-filename-input');
+        const outputExtPreview = document.getElementById('output-ext-preview');
+        const progressWrapper = document.getElementById('progress-wrapper');
+        const progressStatus = document.getElementById('progress-status');
+        const progressPercent = document.getElementById('progress-percent');
+        const progressBar = document.getElementById('progress-bar');
+        const convertBtn = document.getElementById('convert-btn');
+        const convertBtnText = document.getElementById('convert-btn-text');
+
+        function getFinalBaseName() {
+            const raw = customFilenameInput.value.trim();
+            if (!raw) return state.baseName || 'donusturulmus_dosya';
+            const sanitized = raw.replace(/[\\/:*?"<>|]/g, '_');
+            return sanitized || state.baseName || 'donusturulmus_dosya';
+        }
+
+        function showToast(type, title, message) {
+            const box = document.getElementById('toast-box');
+            const icon = document.getElementById('toast-icon');
+            const titleEl = document.getElementById('toast-title');
+            const msgEl = document.getElementById('toast-message');
+
+            box.className = 'mx-5 mt-4 p-3.5 rounded-xl border text-sm flex items-start gap-2.5 transition-all';
+            if (type === 'error') {
+                box.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-800');
+                icon.setAttribute('data-lucide', 'alert-circle');
+            } else if (type === 'success') {
+                box.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
+                icon.setAttribute('data-lucide', 'check-circle-2');
+            } else {
+                box.classList.add('bg-blue-50', 'border-blue-200', 'text-blue-800');
+                icon.setAttribute('data-lucide', 'info');
+            }
+
+            titleEl.textContent = title;
+            msgEl.textContent = message;
+            box.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function hideToast() {
+            document.getElementById('toast-box').classList.add('hidden');
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function updateProgress(percent, text) {
+            progressWrapper.classList.remove('hidden');
+            progressBar.style.width = `${percent}%`;
+            progressPercent.textContent = `${Math.round(percent)}%`;
+            if (text) progressStatus.textContent = text;
+        }
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        addMoreImagesBtn.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drop-zone-active');
+        });
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drop-zone-active');
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drop-zone-active');
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                handleIncomingFiles(Array.from(e.dataTransfer.files));
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+                handleIncomingFiles(Array.from(e.target.files));
+            }
+            fileInput.value = '';
+        });
+
+        resetBtn.addEventListener('click', () => {
+            resetWorkspace();
+        });
+
+        function resetWorkspace() {
+            state.mode = null;
+            state.files = [];
+            state.sourceExt = '';
+            state.baseName = '';
+            state.extractedText = '';
+            state.rows = [];
+            state.slides = [];
+            state.pdfDoc = null;
+            state.imageItems = [];
+            state.selectedTarget = null;
+            state.isConverting = false;
+
+            customFilenameInput.value = '';
+            outputExtPreview.textContent = '.---';
+
+            workspaceCard.classList.add('hidden');
+            dropZone.classList.remove('hidden');
+            progressWrapper.classList.add('hidden');
+            imageToolsPanel.classList.add('hidden');
+            docPreviewAccordion.classList.add('hidden');
+            addMoreImagesBtn.classList.add('hidden');
+            previewContainer.classList.add('hidden');
+            previewChevron.classList.remove('rotate-180');
+            hideToast();
+        }
+
+        togglePreviewBtn.addEventListener('click', () => {
+            previewContainer.classList.toggle('hidden');
+            previewChevron.classList.toggle('rotate-180');
+        });
+
+        qualitySlider.addEventListener('input', (e) => {
+            qualityValue.textContent = `%${e.target.value}`;
+        });
+
+        resizeToggle.addEventListener('change', (e) => {
+            if (e.target.checked) {
+                resizeInputsWrapper.classList.remove('opacity-50', 'pointer-events-none');
+            } else {
+                resizeInputsWrapper.classList.add('opacity-50', 'pointer-events-none');
+            }
+        });
+
+        aspectLockBtn.addEventListener('click', () => {
+            state.aspectLocked = !state.aspectLocked;
+            if (state.aspectLocked) {
+                aspectLockIcon.setAttribute('data-lucide', 'lock');
+                aspectLockText.textContent = 'Oran Kilitli';
+                aspectLockBtn.className = 'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded bg-blue-50 text-[#002D72] border border-blue-200';
+            } else {
+                aspectLockIcon.setAttribute('data-lucide', 'unlock');
+                aspectLockText.textContent = 'Serbest Oran';
+                aspectLockBtn.className = 'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200';
+            }
+            lucide.createIcons();
+        });
+
+        resizeWidth.addEventListener('input', () => {
+            if (state.aspectLocked && state.aspectRatio > 0 && resizeWidth.value) {
+                const w = parseInt(resizeWidth.value, 10);
+                if (!isNaN(w) && w > 0) {
+                    resizeHeight.value = Math.round(w / state.aspectRatio);
+                }
+            }
+        });
+
+        resizeHeight.addEventListener('input', () => {
+            if (state.aspectLocked && state.aspectRatio > 0 && resizeHeight.value) {
+                const h = parseInt(resizeHeight.value, 10);
+                if (!isNaN(h) && h > 0) {
+                    resizeWidth.value = Math.round(h * state.aspectRatio);
+                }
+            }
+        });
+
+        async function handleIncomingFiles(fileList) {
+            hideToast();
+            const imageFiles = fileList.filter(f => IMAGE_EXTS.includes(f.name.split('.').pop().toLowerCase()));
+            const docFiles = fileList.filter(f => DOC_EXTS.includes(f.name.split('.').pop().toLowerCase()));
+
+            if (imageFiles.length === 0 && docFiles.length === 0) {
+                showToast('error', 'Desteklenmeyen Dosya Formatı', 'Lütfen PDF, DOCX, XLSX, CSV, PPTX, TXT veya JPG, PNG, WEBP, SVG, GIF, BMP yükleyin.');
+                return;
+            }
+
+            if (state.mode === 'image' && imageFiles.length > 0 && docFiles.length === 0) {
+                await appendImages(imageFiles);
+                return;
+            }
+
+            if (imageFiles.length > 0) {
+                state.mode = 'image';
+                state.imageItems = [];
+                await appendImages(imageFiles);
+            } else {
+                state.mode = 'document';
+                await processSingleDocument(docFiles[0]);
+            }
+        }
+
+        async function appendImages(newImageFiles) {
+            dropZone.classList.add('hidden');
+            workspaceCard.classList.remove('hidden');
+            imageToolsPanel.classList.remove('hidden');
+            docPreviewAccordion.classList.add('hidden');
+            addMoreImagesBtn.classList.remove('hidden');
+            progressWrapper.classList.add('hidden');
+
+            for (const file of newImageFiles) {
+                try {
+                    const item = await loadImageMeta(file);
+                    state.imageItems.push(item);
+                } catch (err) {
+                    console.error('Görsel okuma hatası:', err);
+                }
+            }
+
+            if (state.imageItems.length === 0) {
+                showToast('error', 'Görsel Okunamadı', 'Seçilen görsel dosyası bozuk veya tarayıcı tarafından işlenemiyor.');
+                resetWorkspace();
+                return;
+            }
+
+            const first = state.imageItems[0];
+            state.sourceExt = first.name.split('.').pop().toLowerCase();
+            state.baseName = state.imageItems.length > 1
+                ? `birlestirilmis_gorseller_${state.imageItems.length}`
+                : first.name.replace(/\.[^/.]+$/, '');
+            
+            customFilenameInput.value = state.baseName;
+            outputExtPreview.textContent = '.---';
+
+            sourceBadge.className = 'w-12 h-12 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 shadow-sm bg-purple-100 text-purple-700 border border-purple-200';
+            sourceBadge.textContent = state.imageItems.length > 1 ? `${state.imageItems.length} IMG` : state.sourceExt.toUpperCase();
+
+            const totalBytes = state.imageItems.reduce((acc, it) => acc + it.file.size, 0);
+            fileSizeEl.innerHTML = `<i data-lucide="hard-drive" class="w-3.5 h-3.5"></i> ${formatBytes(totalBytes)}`;
+
+            if (state.imageItems.length === 1) {
+                fileNameEl.textContent = first.name;
+                fileNameEl.title = first.name;
+                fileMetaEl.innerHTML = `<i data-lucide="maximize" class="w-3.5 h-3.5"></i> ${first.width} × ${first.height} px`;
+                imageCountBadge.classList.add('hidden');
+                multiImageStrip.classList.add('hidden');
+            } else {
+                fileNameEl.textContent = `${state.imageItems.length} Adet Görsel Seçildi (${first.name} +${state.imageItems.length - 1})`;
+                fileNameEl.title = state.imageItems.map(i => i.name).join(', ');
+                fileMetaEl.innerHTML = `<i data-lucide="layers" class="w-3.5 h-3.5"></i> Çoklu Görsel Birleştirme Hazır`;
+                imageCountBadge.textContent = `${state.imageItems.length} Görsel`;
+                imageCountBadge.classList.remove('hidden');
+                renderMultiImageStrip();
+            }
+
+            imagePreviewEl.src = first.dataUrl;
+            state.aspectRatio = first.width / first.height;
+            resizeWidth.value = first.width;
+            resizeHeight.value = first.height;
+
+            renderTargetButtons();
+            lucide.createIcons();
+        }
+
+        function loadImageMeta(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const dataUrl = e.target.result;
+                    const img = new Image();
+                    img.onload = () => {
+                        resolve({
+                            file,
+                            name: file.name,
+                            dataUrl,
+                            width: img.naturalWidth || 800,
+                            height: img.naturalHeight || 600
+                        });
+                    };
+                    img.onerror = reject;
+                    img.src = dataUrl;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function renderMultiImageStrip() {
+            multiImageStrip.innerHTML = '';
+            multiImageStrip.classList.remove('hidden');
+            state.imageItems.forEach((item) => {
+                const thumb = document.createElement('button');
+                thumb.type = 'button';
+                thumb.title = item.name;
+                thumb.className = 'w-10 h-10 rounded-lg border border-slate-300 overflow-hidden shrink-0 hover:border-[#002D72] focus:outline-none relative group';
+                thumb.innerHTML = `<img src="${item.dataUrl}" class="w-full h-full object-cover" />`;
+                thumb.addEventListener('click', () => {
+                    imagePreviewEl.src = item.dataUrl;
+                    resizeWidth.value = item.width;
+                    resizeHeight.value = item.height;
+                    state.aspectRatio = item.width / item.height;
+                });
+                multiImageStrip.appendChild(thumb);
+            });
+        }
+
+        // =====================================================================
+        // EVRENSEL PDF -> TABLO / EXCEL AYRIŞTIRMA MOTORU
+        // =====================================================================
+        function extractUniversalTableFromPdfItems(items) {
+            if (!items || items.length === 0) return [];
+
+            // 1. Geçerli metin parçalarını koordinat ve yazı tipi boyutlarıyla çıkar
+            const mapped = items
+                .filter(item => item.str && item.str.trim() !== '')
+                .map(item => {
+                    const fontSize = Math.abs(item.transform[0]) || Math.abs(item.transform[3]) || 10;
+                    const estWidth = item.width && item.width > 0 ? item.width : (item.str.length * fontSize * 0.52);
+                    return {
+                        text: item.str.trim(),
+                        x: Math.round(item.transform[4]),
+                        y: Math.round(item.transform[5]),
+                        width: Math.round(estWidth),
+                        fontSize: Math.round(fontSize)
+                    };
+                });
+
+            if (mapped.length === 0) return [];
+
+            // 2. Yukarıdan aşağıya (Y büyükten küçüğe), soldan sağa (X küçükten büyüğe) sırala
+            mapped.sort((a, b) => {
+                if (Math.abs(a.y - b.y) <= 4) return a.x - b.x;
+                return b.y - a.y;
+            });
+
+            // 3. Yatay hizadaki metin parçalarını ham satırlarda grupla
+            const rawLines = [];
+            mapped.forEach(item => {
+                const line = rawLines.find(l => Math.abs(l.y - item.y) <= 4);
+                if (line) {
+                    line.items.push(item);
+                } else {
+                    rawLines.push({ y: item.y, items: [item] });
+                }
+            });
+
+            // 4. Satır içi yatay boşluklara göre hücreleri böl (dinamik karakter genişliği eşiği)
+            const structuredLines = rawLines.map(line => {
+                line.items.sort((a, b) => a.x - b.x);
+                const cells = [];
+                let cur = {
+                    text: line.items[0].text,
+                    startX: line.items[0].x,
+                    endX: line.items[0].x + line.items[0].width,
+                    fontSize: line.items[0].fontSize
+                };
+
+                for (let i = 1; i < line.items.length; i++) {
+                    const it = line.items[i];
+                    const gap = it.x - cur.endX;
+                    // Yazı boyutuna orantılı dinamik boşluk eşiği (minimum 7px)
+                    const dynamicThreshold = Math.max(7, cur.fontSize * 0.85);
+
+                    if (gap > dynamicThreshold) {
+                        cells.push(cur);
+                        cur = { text: it.text, startX: it.x, endX: it.x + it.width, fontSize: it.fontSize };
+                    } else {
+                        cur.text += ' ' + it.text;
+                        cur.endX = Math.max(cur.endX, it.x + it.width);
+                    }
+                }
+                cells.push(cur);
+                return { y: line.y, cells };
+            });
+
+            // 5. Çok satırlı tablo hücrelerini dikey yakınlık ve X örtüşmesine göre birleştir
+            const mergedLines = [];
+            for (let i = 0; i < structuredLines.length; i++) {
+                const curr = structuredLines[i];
+                const next = structuredLines[i + 1];
+
+                if (next && (curr.y - next.y) > 0 && (curr.y - next.y) <= 17 && (curr.cells.length > 1 || next.cells.length > 1)) {
+                    // Durum A: Üst satır ana satır, alt satır taşan kelimeleri içeriyor
+                    const nextFitsIntoCurr = next.cells.length < curr.cells.length && next.cells.every(nCell =>
+                        curr.cells.some(cCell => Math.abs(cCell.startX - nCell.startX) <= 22)
+                    );
+
+                    if (nextFitsIntoCurr) {
+                        next.cells.forEach(nCell => {
+                            const target = curr.cells.find(cCell => Math.abs(cCell.startX - nCell.startX) <= 22);
+                            if (target) target.text += ' ' + nCell.text;
+                        });
+                        mergedLines.push(curr);
+                        i++;
+                        continue;
+                    }
+
+                    // Durum B: Üst satır taşan ilk satır, alt satır ana satır (Örn: "İç Anadolu" üstte, "ICA-03 | Merkez | ..." altta)
+                    const currFitsIntoNext = curr.cells.length < next.cells.length && curr.cells.every(cCell =>
+                        next.cells.some(nCell => Math.abs(nCell.startX - cCell.startX) <= 22)
+                    );
+
+                    if (currFitsIntoNext) {
+                        curr.cells.forEach(cCell => {
+                            const target = next.cells.find(nCell => Math.abs(nCell.startX - cCell.startX) <= 22);
+                            if (target) target.text = cCell.text + ' ' + target.text;
+                        });
+                        mergedLines.push(next);
+                        i++;
+                        continue;
+                    }
+
+                    // Durum C: İki satırlı tablo başlıkları (Her iki satırda da birden fazla sütun varsa ve Y mesafesi çok yakınsa)
+                    if (curr.cells.length >= 2 && next.cells.length >= 2 && (curr.y - next.y) <= 14) {
+                        const alignedCount = next.cells.filter(nCell =>
+                            curr.cells.some(cCell => Math.abs(cCell.startX - nCell.startX) <= 22)
+                        ).length;
+
+                        if (alignedCount >= Math.min(curr.cells.length, next.cells.length) - 1) {
+                            next.cells.forEach(nCell => {
+                                const target = curr.cells.find(cCell => Math.abs(cCell.startX - nCell.startX) <= 22);
+                                if (target) {
+                                    target.text += ' ' + nCell.text;
+                                } else {
+                                    curr.cells.push(nCell);
+                                }
+                            });
+                            curr.cells.sort((a, b) => a.startX - b.startX);
+                            mergedLines.push(curr);
+                            i++;
+                            continue;
+                        }
+                    }
+                }
+
+                mergedLines.push(curr);
+            }
+
+            // 6. Sütun X-Hizalama (Tablo satırlarındaki hücreleri global sütun indekslerine oturt)
+            const allMultiCellX = [];
+            mergedLines.forEach(line => {
+                if (line.cells.length > 1) {
+                    line.cells.forEach(c => allMultiCellX.push(c.startX));
+                }
+            });
+
+            // Benzer X koordinatlarını kümeleyerek sayfa genelindeki sütun çapalarını bul
+            allMultiCellX.sort((a, b) => a - b);
+            const columnAnchors = [];
+            allMultiCellX.forEach(x => {
+                const existing = columnAnchors.find(anchor => Math.abs(anchor - x) <= 20);
+                if (!existing) {
+                    columnAnchors.push(x);
+                }
+            });
+
+            return mergedLines.map(line => {
+                // Tek hücreli paragraf/başlık satırlarını doğrudan A sütununa yaz
+                if (line.cells.length <= 1 || columnAnchors.length <= 1) {
+                    return [line.cells.map(c => c.text).join(' ')];
+                }
+
+                // Çok sütunlu satırları en yakın sütun çapasına yerleştir
+                const alignedRow = new Array(columnAnchors.length).fill('');
+                line.cells.forEach(cell => {
+                    let bestIdx = 0;
+                    let minDist = Infinity;
+                    columnAnchors.forEach((anchor, idx) => {
+                        const dist = Math.abs(cell.startX - anchor);
+                        if (dist < minDist) {
+                            minDist = dist;
+                            bestIdx = idx;
+                        }
+                    });
+                    alignedRow[bestIdx] = alignedRow[bestIdx]
+                        ? alignedRow[bestIdx] + ' ' + cell.text
+                        : cell.text;
+                });
+
+                // Sondaki gereksiz boş hücreleri kırp
+                while (alignedRow.length > 1 && alignedRow[alignedRow.length - 1] === '') {
+                    alignedRow.pop();
+                }
+                return alignedRow;
+            });
+        }
+
+        // Hücre değerini mümkünse gerçek sayıya çevir (Excel formülleri için)
+        function parseExcelCellValue(val) {
+            if (typeof val !== 'string') return val;
+            const trimmed = val.trim();
+            // Türkiye formatındaki binlik noktalı ve ondalık virgüllü sayıları tanı (Örn: 14.820 veya 18,4)
+            if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(trimmed)) {
+                const num = parseFloat(trimmed.replace(/\./g, '').replace(',', '.'));
+                if (!isNaN(num)) return num;
+            }
+            if (/^-?\d+,\d+$/.test(trimmed)) {
+                const num = parseFloat(trimmed.replace(',', '.'));
+                if (!isNaN(num)) return num;
+            }
+            if (/^-?\d+(\.\d+)?$/.test(trimmed) && !trimmed.startsWith('0')) {
+                const num = parseFloat(trimmed);
+                if (!isNaN(num)) return num;
+            }
+            return trimmed;
+        }
+
+        // Belge Okuma ve Ayrıştırma
+        async function processSingleDocument(file) {
+            const ext = file.name.split('.').pop().toLowerCase();
+            state.files = [file];
+            state.sourceExt = ext;
+            state.baseName = file.name.replace(/\.[^/.]+$/, '');
+            state.extractedText = '';
+            state.rows = [];
+            state.slides = [];
+            state.pdfDoc = null;
+
+            customFilenameInput.value = state.baseName;
+            outputExtPreview.textContent = '.---';
+
+            dropZone.classList.add('hidden');
+            workspaceCard.classList.remove('hidden');
+            imageToolsPanel.classList.add('hidden');
+            addMoreImagesBtn.classList.add('hidden');
+            docPreviewAccordion.classList.remove('hidden');
+            progressWrapper.classList.add('hidden');
+
+            const badgeStyles = {
+                pdf: 'bg-rose-100 text-rose-700 border border-rose-200',
+                docx: 'bg-blue-100 text-blue-700 border border-blue-200',
+                xlsx: 'bg-emerald-100 text-emerald-700 border border-emerald-200',
+                xls: 'bg-emerald-100 text-emerald-700 border border-emerald-200',
+                csv: 'bg-teal-100 text-teal-700 border border-teal-200',
+                pptx: 'bg-amber-100 text-amber-700 border border-amber-200',
+                txt: 'bg-slate-200 text-slate-700 border border-slate-300'
+            };
+
+            sourceBadge.className = `w-12 h-12 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 shadow-sm ${badgeStyles[ext] || badgeStyles.txt}`;
+            sourceBadge.textContent = ext.toUpperCase();
+            fileNameEl.textContent = file.name;
+            fileNameEl.title = file.name;
+            fileSizeEl.innerHTML = `<i data-lucide="hard-drive" class="w-3.5 h-3.5"></i> ${formatBytes(file.size)}`;
+            fileMetaEl.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> İçerik analiz ediliyor...`;
+
+            renderTargetButtons();
+            lucide.createIcons();
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+
+                if (ext === 'pdf') {
+                    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                    state.pdfDoc = pdf;
+                    let fullText = [];
+                    let allTableRows = [];
+
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        const page = await pdf.getPage(i);
+                        const content = await page.getTextContent();
+                        
+                        const pageRows = extractUniversalTableFromPdfItems(content.items);
+                        allTableRows = allTableRows.concat(pageRows);
+
+                        const pageText = pageRows.map(row => row.filter(Boolean).join(' | ')).join('\n');
+                        fullText.push(`--- Sayfa ${i} ---\n` + pageText);
+                    }
+
+                    state.extractedText = fullText.join('\n\n');
+                    state.rows = allTableRows;
+                    fileMetaEl.innerHTML = `<i data-lucide="file-text" class="w-3.5 h-3.5"></i> ${pdf.numPages} Sayfa PDF (${allTableRows.length} Satır)`;
+
+                } else if (ext === 'docx') {
+                    const result = await mammoth.extractRawText({ arrayBuffer });
+                    state.extractedText = result.value || '';
+                    state.rows = state.extractedText.split('\n').filter(l => l.trim()).map(l => [l]);
+                    const wordCount = state.extractedText.trim().split(/\s+/).filter(Boolean).length;
+                    fileMetaEl.innerHTML = `<i data-lucide="align-left" class="w-3.5 h-3.5"></i> ~${wordCount} Kelime`;
+
+                } else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') {
+                    const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const jsonRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+                    state.rows = jsonRows;
+                    state.extractedText = jsonRows.map(r => r.join('\t')).join('\n');
+                    fileMetaEl.innerHTML = `<i data-lucide="table" class="w-3.5 h-3.5"></i> ${jsonRows.length} Satır (${workbook.SheetNames.length} Sayfa)`;
+
+                } else if (ext === 'pptx') {
+                    const zip = await JSZip.loadAsync(arrayBuffer);
+                    const slideFiles = Object.keys(zip.files)
+                        .filter(name => name.match(/^ppt\/slides\/slide\d+\.xml$/))
+                        .sort((a, b) => {
+                            const numA = parseInt(a.match(/\d+/)[0], 10);
+                            const numB = parseInt(b.match(/\d+/)[0], 10);
+                            return numA - numB;
+                        });
+
+                    const parser = new DOMParser();
+                    let slidesData = [];
+                    for (let i = 0; i < slideFiles.length; i++) {
+                        const xmlText = await zip.files[slideFiles[i]].async('string');
+                        const xmlDoc = parser.parseFromString(xmlText, 'application/xml');
+                        const textNodes = xmlDoc.getElementsByTagName('a:t');
+                        let slideTexts = [];
+                        for (let j = 0; j < textNodes.length; j++) {
+                            if (textNodes[j].textContent.trim()) {
+                                slideTexts.push(textNodes[j].textContent.trim());
+                            }
+                        }
+                        const joined = slideTexts.join(' ');
+                        slidesData.push({ slideNum: i + 1, text: joined });
+                    }
+                    state.slides = slidesData;
+                    state.extractedText = slidesData.map(s => `[Slayt ${s.slideNum}]\n${s.text}`).join('\n\n');
+                    state.rows = slidesData.map(s => [`Slayt ${s.slideNum}`, s.text]);
+                    fileMetaEl.innerHTML = `<i data-lucide="presentation" class="w-3.5 h-3.5"></i> ${slidesData.length} Slayt`;
+
+                } else if (ext === 'txt') {
+                    const decoder = new TextDecoder('utf-8');
+                    state.extractedText = decoder.decode(arrayBuffer);
+                    state.rows = state.extractedText.split('\n').map(line => line.includes('\t') ? line.split('\t') : [line]);
+                    const lineCount = state.extractedText.split('\n').length;
+                    fileMetaEl.innerHTML = `<i data-lucide="file-code" class="w-3.5 h-3.5"></i> ${lineCount} Satır Metin`;
+                }
+
+                previewContainer.textContent = state.extractedText.trim()
+                    ? state.extractedText.slice(0, 3000) + (state.extractedText.length > 3000 ? '\n\n... (Önizleme kısaltıldı)' : '')
+                    : '(Dosya içerisinde çıkarılabilir düz metin bulunamadı; PDF ise görsele dönüştürebilirsiniz)';
+
+                lucide.createIcons();
+            } catch (err) {
+                console.error(err);
+                showToast('error', 'Dosya Okuma Hatası', 'Dosya yapısı çözümlenirken bir hata oluştu: ' + err.message);
+            }
+        }
+
+        function renderTargetButtons() {
+            targetOptionsEl.innerHTML = '';
+            state.selectedTarget = null;
+            convertBtn.disabled = true;
+            convertBtnText.textContent = 'Hedef Format Seçin';
+
+            let formats = [];
+
+            if (state.mode === 'image') {
+                targetHintEl.textContent = state.imageItems.length > 1
+                    ? 'Çoklu görseller PDF/DOCX olarak birleşir, JPG/PNG/WEBP ise ZIP iner'
+                    : 'Görsel veya belge formatına dönüştürün';
+
+                formats = [
+                    { id: 'jpg', label: 'JPG', desc: 'Sıkıştırılmış Görsel', icon: 'image', color: 'purple' },
+                    { id: 'png', label: 'PNG', desc: 'Kayıpsız / Şeffaf', icon: 'image', color: 'pink' },
+                    { id: 'webp', label: 'WEBP', desc: 'Modern Web Görseli', icon: 'sparkles', color: 'indigo' },
+                    { id: 'pdf', label: 'PDF', desc: state.imageItems.length > 1 ? 'Tek PDF Birleştir' : 'PDF Belgesi', icon: 'file-text', color: 'rose' },
+                    { id: 'docx', label: 'DOCX', desc: 'Word Belgesi', icon: 'file-type-2', color: 'blue' }
+                ];
+            } else {
+                targetHintEl.textContent = state.sourceExt === 'pdf'
+                    ? 'PDF tablolarını Excel’e veya sayfaları yüksek kaliteli JPG/PNG resimlere çevirin'
+                    : 'Hedef belge formatını seçin';
+
+                formats = [
+                    { id: 'pdf', label: 'PDF', desc: 'Evrensel Belge', icon: 'file-text', color: 'rose' },
+                    { id: 'docx', label: 'DOCX', desc: 'Word Belgesi', icon: 'file-type-2', color: 'blue' },
+                    { id: 'xlsx', label: 'XLSX', desc: 'Excel Tablosu', icon: 'sheet', color: 'emerald' },
+                    { id: 'pptx', label: 'PPTX', desc: 'PowerPoint Sunum', icon: 'presentation', color: 'amber' },
+                    { id: 'txt', label: 'TXT', desc: 'Düz Metin', icon: 'file-code', color: 'slate' }
+                ];
+
+                if (state.sourceExt === 'pdf') {
+                    formats.push(
+                        { id: 'jpg', label: 'JPG (Resim)', desc: 'Sayfaları JPG Yap', icon: 'image', color: 'purple' },
+                        { id: 'png', label: 'PNG (Resim)', desc: 'Sayfaları PNG Yap', icon: 'image', color: 'pink' }
+                    );
+                }
+            }
+
+            formats.forEach(fmt => {
+                const isSameSingleDoc = (state.mode === 'document' && state.sourceExt === fmt.id);
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.disabled = isSameSingleDoc;
+                btn.dataset.target = fmt.id;
+
+                btn.className = `target-btn group relative flex flex-col items-start p-3 rounded-xl border text-left transition-all ${
+                    isSameSingleDoc
+                        ? 'opacity-40 cursor-not-allowed bg-slate-100 border-slate-200'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-[#002D72] cursor-pointer shadow-2xs'
+                }`;
+
+                btn.innerHTML = `
+                    <div class="flex items-center justify-between w-full mb-1">
+                        <span class="font-bold text-xs text-slate-800 group-hover:text-[#002D72]">${fmt.label}</span>
+                        <i data-lucide="${fmt.icon}" class="w-4 h-4 text-slate-400 group-hover:text-[#002D72]"></i>
+                    </div>
+                    <span class="text-[10px] text-slate-500 leading-tight">${isSameSingleDoc ? 'Mevcut Format' : fmt.desc}</span>
+                `;
+
+                if (!isSameSingleDoc) {
+                    btn.addEventListener('click', () => selectTargetFormat(fmt.id, btn));
+                }
+
+                targetOptionsEl.appendChild(btn);
+            });
+
+            lucide.createIcons();
+        }
+
+        function selectTargetFormat(targetId, clickedBtn) {
+            state.selectedTarget = targetId;
+
+            document.querySelectorAll('.target-btn').forEach(b => {
+                b.classList.remove('border-[#002D72]', 'bg-blue-50/70', 'ring-2', 'ring-[#002D72]/20');
+                b.classList.add('border-slate-200', 'bg-white');
+            });
+
+            clickedBtn.classList.remove('border-slate-200', 'bg-white');
+            clickedBtn.classList.add('border-[#002D72]', 'bg-blue-50/70', 'ring-2', 'ring-[#002D72]/20');
+
+            const isMultiZip =
+                (state.mode === 'image' && state.imageItems.length > 1 && ['jpg', 'png', 'webp'].includes(targetId)) ||
+                (state.mode === 'document' && state.sourceExt === 'pdf' && state.pdfDoc && state.pdfDoc.numPages > 1 && ['jpg', 'png'].includes(targetId));
+
+            outputExtPreview.textContent = isMultiZip ? `.zip (${targetId.toUpperCase()})` : `.${targetId}`;
+
+            if (state.mode === 'image') {
+                if (targetId === 'jpg' || targetId === 'webp') {
+                    qualityControlBox.classList.remove('opacity-50');
+                } else {
+                    qualityControlBox.classList.add('opacity-50');
+                }
+            }
+
+            convertBtn.disabled = false;
+            convertBtnText.textContent = `${targetId.toUpperCase()} Olarak Dönüştür ve İndir`;
+        }
+
+        convertBtn.addEventListener('click', async () => {
+            if (!state.selectedTarget || state.isConverting) return;
+
+            state.isConverting = true;
+            convertBtn.disabled = true;
+            hideToast();
+            updateProgress(15, 'Dönüştürme hazırlanıyor...');
+
+            try {
+                await new Promise(r => setTimeout(r, 80));
+
+                if (state.mode === 'image') {
+                    await convertFromImages(state.selectedTarget);
+                } else {
+                    await convertFromDocument(state.selectedTarget);
+                }
+
+                updateProgress(100, 'Tamamlandı! Dosyanız indiriliyor.');
+                showToast('success', 'Dönüştürme Başarılı', `Dosyanız "${getFinalBaseName()}" adıyla cihazınıza indirildi.`);
+            } catch (err) {
+                console.error('Dönüştürme hatası:', err);
+                showToast('error', 'Dönüştürme Sırasında Hata', err.message || 'Beklenmeyen bir hata oluştu.');
+                progressWrapper.classList.add('hidden');
+            } finally {
+                state.isConverting = false;
+                convertBtn.disabled = false;
+            }
+        });
+
+        function renderImageOnCanvas(item, targetFormat) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => {
+                    let targetW = item.width;
+                    let targetH = item.height;
+
+                    if (resizeToggle.checked) {
+                        const customW = parseInt(resizeWidth.value, 10);
+                        const customH = parseInt(resizeHeight.value, 10);
+                        if (customW > 0 && customH > 0) {
+                            targetW = customW;
+                            targetH = customH;
+                        }
+                    }
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = targetW;
+                    canvas.height = targetH;
+                    const ctx = canvas.getContext('2d');
+
+                    if (targetFormat === 'jpg' || targetFormat === 'pdf') {
+                        ctx.fillStyle = '#FFFFFF';
+                        ctx.fillRect(0, 0, targetW, targetH);
+                    }
+
+                    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+                    const quality = parseInt(qualitySlider.value, 10) / 100;
+                    let mime = 'image/png';
+                    if (targetFormat === 'jpg' || targetFormat === 'pdf') mime = 'image/jpeg';
+                    else if (targetFormat === 'webp') mime = 'image/webp';
+
+                    const outDataUrl = canvas.toDataURL(mime, quality);
+                    canvas.toBlob((blob) => {
+                        resolve({ blob, dataUrl: outDataUrl, width: targetW, height: targetH });
+                    }, mime, quality);
+                };
+                img.onerror = reject;
+                img.src = item.dataUrl;
+            });
+        }
+
+        function dataUrlToUint8Array(dataUrl) {
+            const base64 = dataUrl.split(',')[1];
+            const binary = atob(base64);
+            const len = binary.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            return bytes;
+        }
+
+        async function convertFromImages(target) {
+            const items = state.imageItems;
+            const finalName = getFinalBaseName();
+
+            if (target === 'jpg' || target === 'png' || target === 'webp') {
+                if (items.length === 1) {
+                    updateProgress(55, 'Görsel işleniyor...');
+                    const res = await renderImageOnCanvas(items[0], target);
+                    triggerDownload(res.blob, `${finalName}.${target}`);
+                } else {
+                    const zip = new JSZip();
+                    for (let i = 0; i < items.length; i++) {
+                        updateProgress(20 + (i / items.length) * 65, `Görsel ${i + 1} / ${items.length} işleniyor...`);
+                        const res = await renderImageOnCanvas(items[i], target);
+                        zip.file(`${finalName}_${i + 1}.${target}`, res.blob);
+                    }
+                    updateProgress(90, 'ZIP arşivi oluşturuluyor...');
+                    const zipBlob = await zip.generateAsync({ type: 'blob' });
+                    triggerDownload(zipBlob, `${finalName}.zip`);
+                }
+            } else if (target === 'pdf') {
+                const { jsPDF } = window.jspdf;
+                let doc = null;
+
+                for (let i = 0; i < items.length; i++) {
+                    updateProgress(20 + (i / items.length) * 70, `Sayfa ${i + 1} / ${items.length} PDF'e ekleniyor...`);
+                    const res = await renderImageOnCanvas(items[i], 'pdf');
+                    const orientation = res.width > res.height ? 'l' : 'p';
+
+                    if (i === 0) {
+                        doc = new jsPDF({ orientation, unit: 'px', format: [res.width, res.height] });
+                    } else {
+                        doc.addPage([res.width, res.height], orientation);
+                    }
+                    doc.addImage(res.dataUrl, 'JPEG', 0, 0, res.width, res.height);
+                }
+                doc.save(`${finalName}.pdf`);
+
+            } else if (target === 'docx') {
+                const { Document, Packer, Paragraph, ImageRun } = window.docx;
+                const children = [];
+
+                for (let i = 0; i < items.length; i++) {
+                    updateProgress(20 + (i / items.length) * 65, `Görsel ${i + 1} / ${items.length} Word belgesine ekleniyor...`);
+                    const res = await renderImageOnCanvas(items[i], 'png');
+                    const imgBytes = dataUrlToUint8Array(res.dataUrl);
+
+                    const maxDocW = 550;
+                    const scale = res.width > maxDocW ? maxDocW / res.width : 1;
+                    const finalW = Math.round(res.width * scale);
+                    const finalH = Math.round(res.height * scale);
+
+                    children.push(
+                        new Paragraph({
+                            children: [
+                                new ImageRun({
+                                    data: imgBytes,
+                                    transformation: { width: finalW, height: finalH }
+                                })
+                            ],
+                            spacing: { after: 200 }
+                        })
+                    );
+                }
+
+                updateProgress(90, 'DOCX paketi oluşturuluyor...');
+                const doc = new Document({ sections: [{ children }] });
+                const blob = await Packer.toBlob(doc);
+                triggerDownload(blob, `${finalName}.docx`);
+            }
+        }
+
+        async function convertFromDocument(target) {
+            const finalName = getFinalBaseName();
+
+            if (target === 'jpg' || target === 'png') {
+                if (!state.pdfDoc) throw new Error('Görsel dışa aktarma yalnızca PDF kaynak dosyaları için desteklenir.');
+                const numPages = state.pdfDoc.numPages;
+                const mime = target === 'jpg' ? 'image/jpeg' : 'image/png';
+
+                if (numPages === 1) {
+                    updateProgress(50, 'PDF sayfası yüksek çözünürlükte çiziliyor...');
+                    const blob = await renderPdfPageToBlob(1, mime, 2.0);
+                    triggerDownload(blob, `${finalName}.${target}`);
+                } else {
+                    const zip = new JSZip();
+                    for (let p = 1; p <= numPages; p++) {
+                        updateProgress(15 + (p / numPages) * 70, `Sayfa ${p} / ${numPages} dönüştürülüyor...`);
+                        const blob = await renderPdfPageToBlob(p, mime, 2.0);
+                        zip.file(`${finalName}_sayfa_${p}.${target}`, blob);
+                    }
+                    updateProgress(90, 'ZIP arşivi sıkıştırılıyor...');
+                    const zipBlob = await zip.generateAsync({ type: 'blob' });
+                    triggerDownload(zipBlob, `${finalName}.zip`);
+                }
+            } else if (target === 'txt') {
+                updateProgress(65, 'Metin dosyası oluşturuluyor...');
+                const blob = new Blob([state.extractedText || ''], { type: 'text/plain;charset=utf-8' });
+                triggerDownload(blob, `${finalName}.txt`);
+
+            } else if (target === 'xlsx') {
+                updateProgress(65, 'Excel çalışma kitabı oluşturuluyor...');
+                const wb = XLSX.utils.book_new();
+                const rawSheetData = state.rows.length > 0 ? state.rows : [['İçerik']];
+                
+                // Sayısal hücreleri Excel sayı formatına dönüştür
+                const typedSheetData = rawSheetData.map(row =>
+                    row.map(cell => parseExcelCellValue(cell))
+                );
+
+                const ws = XLSX.utils.aoa_to_sheet(typedSheetData);
+
+                // Sütun genişliklerini içeriğe göre otomatik hesapla
+                const colWidths = [];
+                typedSheetData.forEach(row => {
+                    row.forEach((cell, cIdx) => {
+                        const len = String(cell ?? '').length;
+                        // Tek hücrelik uzun paragrafların ilk sütunu aşırı genişletmesini sınırla
+                        const effectiveLen = row.length === 1 ? Math.min(len, 55) : Math.min(len + 4, 42);
+                        colWidths[cIdx] = Math.max(colWidths[cIdx] || 12, effectiveLen);
+                    });
+                });
+                ws['!cols'] = colWidths.map(w => ({ wch: w }));
+
+                XLSX.utils.book_append_sheet(wb, ws, 'Donusturulen_Veri');
+                XLSX.writeFile(wb, `${finalName}.xlsx`);
+
+            } else if (target === 'docx') {
+                updateProgress(60, 'Word (DOCX) belgesi derleniyor...');
+                const { Document, Packer, Paragraph, TextRun } = window.docx;
+                const lines = (state.extractedText || ' ').split('\n');
+                const paragraphs = lines.map(line => new Paragraph({
+                    children: [new TextRun({ text: line, size: 24, font: 'Calibri' })],
+                    spacing: { after: 120 }
+                }));
+
+                const doc = new Document({
+                    sections: [{ properties: {}, children: paragraphs }]
+                });
+                const blob = await Packer.toBlob(doc);
+                triggerDownload(blob, `${finalName}.docx`);
+
+            } else if (target === 'pptx') {
+                updateProgress(60, 'PowerPoint (PPTX) slaytları hazırlanıyor...');
+                const pptx = new PptxGenJS();
+                pptx.layout = 'LAYOUT_16x9';
+
+                if (state.slides.length > 0) {
+                    state.slides.forEach(s => {
+                        const slide = pptx.addSlide();
+                        slide.addText(`Slayt ${s.slideNum}`, { x: 0.5, y: 0.4, w: 9, h: 0.5, fontSize: 18, bold: true, color: '002D72' });
+                        slide.addText(s.text || '(Boş slayt)', { x: 0.5, y: 1.1, w: 9, h: 4.0, fontSize: 14, color: '334155', valign: 'top' });
+                    });
+                } else {
+                    const chunks = splitTextIntoChunks(state.extractedText || 'İçerik yok', 900);
+                    chunks.forEach((chunk, idx) => {
+                        const slide = pptx.addSlide();
+                        slide.addText(`${finalName} - Bölüm ${idx + 1}`, { x: 0.5, y: 0.4, w: 9, h: 0.5, fontSize: 16, bold: true, color: '002D72' });
+                        slide.addText(chunk, { x: 0.5, y: 1.1, w: 9, h: 4.1, fontSize: 13, color: '334155', valign: 'top' });
+                    });
+                }
+                await pptx.writeFile({ fileName: `${finalName}.pptx` });
+
+            } else if (target === 'pdf') {
+                updateProgress(55, 'PDF belgesi oluşturuluyor...');
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+
+                const safeText = normalizeTurkishForPdf(state.extractedText || '');
+
+                if ((state.sourceExt === 'xlsx' || state.sourceExt === 'xls' || state.sourceExt === 'csv') && state.rows.length > 0 && doc.autoTable) {
+                    const cleanRows = state.rows.map(r => r.map(cell => normalizeTurkishForPdf(String(cell ?? ''))));
+                    doc.autoTable({
+                        head: [cleanRows[0] || ['Veri']],
+                        body: cleanRows.slice(1),
+                        styles: { fontSize: 8, cellPadding: 2 },
+                        headStyles: { fillColor: [0, 45, 114] }
+                    });
+                } else {
+                    doc.setFontSize(11);
+                    const pageWidth = doc.internal.pageSize.getWidth() - 28;
+                    const pageHeight = doc.internal.pageSize.getHeight() - 28;
+                    const wrappedLines = doc.splitTextToSize(safeText || 'Belge icerigi bos.', pageWidth);
+
+                    let y = 18;
+                    wrappedLines.forEach(line => {
+                        if (y > pageHeight) {
+                            doc.addPage();
+                            y = 18;
+                        }
+                        doc.text(line, 14, y);
+                        y += 6;
+                    });
+                }
+
+                doc.save(`${finalName}.pdf`);
+            }
+        }
+
+        async function renderPdfPageToBlob(pageNum, mime, scale) {
+            const page = await state.pdfDoc.getPage(pageNum);
+            const viewport = page.getViewport({ scale });
+            const canvas = document.createElement('canvas');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            return new Promise(resolve => canvas.toBlob(resolve, mime, 0.92));
+        }
+
+        function splitTextIntoChunks(text, maxLen) {
+            const words = text.split(/\s+/);
+            const chunks = [];
+            let current = '';
+            words.forEach(w => {
+                if ((current + ' ' + w).length > maxLen) {
+                    chunks.push(current.trim());
+                    current = w;
+                } else {
+                    current += ' ' + w;
+                }
+            });
+            if (current.trim()) chunks.push(current.trim());
+            return chunks.length ? chunks : [''];
+        }
+
+        function normalizeTurkishForPdf(str) {
+            const map = {
+                'ğ': 'g', 'Ğ': 'G',
+                'ü': 'u', 'Ü': 'U',
+                'ş': 's', 'Ş': 'S',
+                'ı': 'i', 'İ': 'I',
+                'ö': 'o', 'Ö': 'O',
+                'ç': 'c', 'Ç': 'C'
+            };
+            return str.replace(/[ğĞüÜşŞıİöÖçÇ]/g, m => map[m] || m);
+        }
+
+        function triggerDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+        }
+
+        // =====================================================================
+        // BÖLÜM 2: QR KOD OLUŞTURUCU (#002D72 / #FFED00 STANDART TEMALI)
+        // =====================================================================
+        const qrState = {
+            data: 'https://',
+            fgColor: '#002D72',
+            bgColor: '#FFED00',
+            dotType: 'dots',
+            cornerSquareType: 'extra-rounded',
+            cornerDotType: 'dot',
+            logoDataUrl: '',
+            resolution: 1024
+        };
+
+        const qrInputText = document.getElementById('qr-input-text');
+        const qrClearTextBtn = document.getElementById('qr-clear-text-btn');
+        const qrThemeBtns = document.querySelectorAll('.qr-theme-btn');
+        const qrActiveThemeBadge = document.getElementById('qr-active-theme-badge');
+        const qrFgColorInput = document.getElementById('qr-fg-color');
+        const qrBgColorInput = document.getElementById('qr-bg-color');
+        const qrFgHex = document.getElementById('qr-fg-hex');
+        const qrBgHex = document.getElementById('qr-bg-hex');
+        const qrResetDefaultBtn = document.getElementById('qr-reset-default-btn');
+        const qrDotBtns = document.querySelectorAll('.qr-dot-btn');
+        const qrLogoInput = document.getElementById('qr-logo-input');
+        const qrLogoFilename = document.getElementById('qr-logo-filename');
+        const qrRemoveLogoBtn = document.getElementById('qr-remove-logo-btn');
+        const qrResolutionSelect = document.getElementById('qr-resolution-select');
+        const qrColorCodeBadge = document.getElementById('qr-color-code-badge');
+        const qrCanvasContainer = document.getElementById('qr-canvas-container');
+        const qrDownloadPng = document.getElementById('qr-download-png');
+        const qrDownloadSvg = document.getElementById('qr-download-svg');
+
+        let qrCodeInstance = null;
+
+        function initQrGenerator() {
+            if (!window.QRCodeStyling) {
+                qrCanvasContainer.innerHTML = '<p class="text-xs text-rose-600 text-center">QR kütüphanesi yüklenemedi. Lütfen internet bağlantınızı kontrol edin.</p>';
+                return;
+            }
+
+            qrCodeInstance = new QRCodeStyling({
+                width: 240,
+                height: 240,
+                type: 'canvas',
+                data: qrState.data,
+                margin: 8,
+                qrOptions: {
+                    typeNumber: 0,
+                    mode: 'Byte',
+                    errorCorrectionLevel: 'H'
+                },
+                imageOptions: {
+                    hideBackgroundDots: true,
+                    imageSize: 0.35,
+                    margin: 5,
+                    crossOrigin: 'anonymous'
+                },
+                dotsOptions: {
+                    color: qrState.fgColor,
+                    type: qrState.dotType
+                },
+                backgroundOptions: {
+                    color: qrState.bgColor
+                },
+                cornersSquareOptions: {
+                    color: qrState.fgColor,
+                    type: qrState.cornerSquareType
+                },
+                cornersDotOptions: {
+                    color: qrState.fgColor,
+                    type: qrState.cornerDotType
+                }
+            });
+
+            qrCanvasContainer.innerHTML = '';
+            qrCodeInstance.append(qrCanvasContainer);
+        }
+
+        function updateQrCode() {
+            if (!qrCodeInstance) return;
+            const textVal = qrInputText.value.trim() || 'https://';
+            qrState.data = textVal;
+
+            qrCodeInstance.update({
+                data: qrState.data,
+                image: qrState.logoDataUrl || '',
+                dotsOptions: {
+                    color: qrState.fgColor,
+                    type: qrState.dotType
+                },
+                backgroundOptions: {
+                    color: qrState.bgColor
+                },
+                cornersSquareOptions: {
+                    color: qrState.fgColor,
+                    type: qrState.cornerSquareType
+                },
+                cornersDotOptions: {
+                    color: qrState.fgColor,
+                    type: qrState.cornerDotType
+                }
+            });
+
+            qrFgHex.textContent = qrState.fgColor.toUpperCase();
+            qrBgHex.textContent = qrState.bgColor.toUpperCase();
+            qrColorCodeBadge.textContent = `${qrState.fgColor.toUpperCase()} / ${qrState.bgColor.toUpperCase()}`;
+        }
+
+        function setQrColors(fg, bg, themeName = null) {
+            qrState.fgColor = fg.toUpperCase();
+            qrState.bgColor = bg.toUpperCase();
+            qrFgColorInput.value = qrState.fgColor;
+            qrBgColorInput.value = qrState.bgColor;
+
+            let matchedPreset = false;
+            qrThemeBtns.forEach(btn => {
+                const btnFg = btn.dataset.fg.toUpperCase();
+                const btnBg = btn.dataset.bg.toUpperCase();
+                if (btnFg === qrState.fgColor && btnBg === qrState.bgColor) {
+                    matchedPreset = true;
+                    btn.classList.remove('border', 'border-slate-200', 'bg-white');
+                    btn.classList.add('border-2', 'border-[#002D72]', 'bg-[#FFED00]/25', 'ring-2', 'ring-[#002D72]/15');
+                    qrActiveThemeBadge.textContent = btn.dataset.name;
+                } else {
+                    btn.classList.remove('border-2', 'border-[#002D72]', 'bg-[#FFED00]/25', 'ring-2', 'ring-[#002D72]/15');
+                    btn.classList.add('border', 'border-slate-200', 'bg-white');
+                }
+            });
+
+            if (!matchedPreset) {
+                qrActiveThemeBadge.textContent = themeName || 'Özel Renk Teması';
+            }
+
+            updateQrCode();
+        }
+
+        qrInputText.addEventListener('input', () => {
+            updateQrCode();
+        });
+
+        qrClearTextBtn.addEventListener('click', () => {
+            qrInputText.value = '';
+            qrInputText.focus();
+            updateQrCode();
+        });
+
+        qrThemeBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                setQrColors(btn.dataset.fg, btn.dataset.bg, btn.dataset.name);
+            });
+        });
+
+        qrFgColorInput.addEventListener('input', (e) => {
+            setQrColors(e.target.value, qrState.bgColor);
+        });
+
+        qrBgColorInput.addEventListener('input', (e) => {
+            setQrColors(qrState.fgColor, e.target.value);
+        });
+
+        qrResetDefaultBtn.addEventListener('click', () => {
+            setQrColors('#002D72', '#FFED00', 'Sarı & Lacivert (Standart)');
+        });
+
+        qrDotBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                qrState.dotType = btn.dataset.dot;
+                qrDotBtns.forEach(b => {
+                    b.classList.remove('border-2', 'border-[#002D72]', 'bg-blue-50/70', 'text-[#002D72]', 'font-bold');
+                    b.classList.add('border', 'border-slate-200', 'bg-white', 'text-slate-700', 'font-semibold');
+                });
+                btn.classList.remove('border', 'border-slate-200', 'bg-white', 'text-slate-700', 'font-semibold');
+                btn.classList.add('border-2', 'border-[#002D72]', 'bg-blue-50/70', 'text-[#002D72]', 'font-bold');
+                updateQrCode();
+            });
+        });
+
+        qrLogoInput.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                qrState.logoDataUrl = ev.target.result;
+                qrLogoFilename.textContent = file.name;
+                qrRemoveLogoBtn.classList.remove('hidden');
+                updateQrCode();
+            };
+            reader.readAsDataURL(file);
+        });
+
+        qrRemoveLogoBtn.addEventListener('click', () => {
+            qrState.logoDataUrl = '';
+            qrLogoInput.value = '';
+            qrLogoFilename.textContent = 'Logo Görseli Seç (PNG, JPG, SVG)';
+            qrRemoveLogoBtn.classList.add('hidden');
+            updateQrCode();
+        });
+
+        qrResolutionSelect.addEventListener('change', (e) => {
+            qrState.resolution = parseInt(e.target.value, 10) || 1024;
+        });
+
+        async function downloadQr(extension) {
+            if (!window.QRCodeStyling) return;
+            const size = qrState.resolution;
+            const exportQr = new QRCodeStyling({
+                width: size,
+                height: size,
+                type: extension === 'svg' ? 'svg' : 'canvas',
+                data: qrState.data,
+                image: qrState.logoDataUrl || '',
+                margin: Math.round(size * 0.035),
+                qrOptions: {
+                    typeNumber: 0,
+                    mode: 'Byte',
+                    errorCorrectionLevel: 'H'
+                },
+                imageOptions: {
+                    hideBackgroundDots: true,
+                    imageSize: 0.35,
+                    margin: Math.round(size * 0.02),
+                    crossOrigin: 'anonymous'
+                },
+                dotsOptions: {
+                    color: qrState.fgColor,
+                    type: qrState.dotType
+                },
+                backgroundOptions: {
+                    color: qrState.bgColor
+                },
+                cornersSquareOptions: {
+                    color: qrState.fgColor,
+                    type: qrState.cornerSquareType
+                },
+                cornersDotOptions: {
+                    color: qrState.fgColor,
+                    type: qrState.cornerDotType
+                }
+            });
+
+            await exportQr.download({
+                name: 'ozel-qr-kod',
+                extension: extension
+            });
+        }
+
+        qrDownloadPng.addEventListener('click', () => downloadQr('png'));
+        qrDownloadSvg.addEventListener('click', () => downloadQr('svg'));
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initQrGenerator();
+        });
+    </script>
+</body>
+</html>
